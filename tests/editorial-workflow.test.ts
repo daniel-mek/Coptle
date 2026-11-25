@@ -9,7 +9,7 @@ const permissions = ["draft", "source", "theology", "gameplay", "publish"];
 beforeAll(async () => {
   await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth; create table auth.users(id uuid primary key);`);
-  for (const name of ["202611190001_content_foundation", "202611190002_editorial_workflow", "202611190003_studio", "202611190004_reviewed_play", "202611190006_bulk_drafts"]) {
+  for (const name of ["202611190001_content_foundation", "202611190002_editorial_workflow", "202611190003_studio", "202611190004_reviewed_play", "202611190006_bulk_drafts", "202611190007_content_reports", "202611190008_editorial_audit"]) {
     await db.exec(readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8"));
   }
   for (const [index, login] of staff.entries()) {
@@ -19,7 +19,7 @@ beforeAll(async () => {
     await db.query("insert into coptle.editorial_permissions values ($1, $2, $3)", [login, person, permissions[index]]);
   }
   await db.exec("create role unassigned login in role coptle_editorial; create role studio_server login in role coptle_studio");
-  await db.exec("insert into coptle.studio_permissions values ('00000000-0000-0000-0000-000000000003', 'theology'), ('00000000-0000-0000-0000-000000000001', 'draft')");
+  await db.exec("insert into coptle.studio_permissions values ('00000000-0000-0000-0000-000000000003', 'theology'), ('00000000-0000-0000-0000-000000000001', 'draft'), ('00000000-0000-0000-0000-000000000005', 'publish')");
 }, 30_000);
 afterAll(async () => { await db.close(); });
 
@@ -93,4 +93,30 @@ test("permissions and transaction boundaries protect draft imports and retries",
   expect((await importBatch(author, [draft])).rows).toEqual([{ draft_count: 1, repeated: false }]);
   expect((await importBatch(author, [draft])).rows).toEqual([{ draft_count: 1, repeated: true }]);
   expect((await versions()).rows).toEqual([{ approved: false, reviews: {} }]);
+});
+
+test("publisher audit is private and attributes committed editorial activity", async () => {
+  const publisher = "00000000-0000-0000-0000-000000000005";
+  const author = "00000000-0000-0000-0000-000000000001";
+  const audit = (subject: string, before: string | null = null) => as("studio_server", () => db.transaction(async (tx) => {
+    await tx.query("select set_config('coptle.studio_subject', $1, true)", [subject]);
+    return tx.query<{ id: string; action: string; actor_id: string; metadata: object }>(
+      "select id, action, actor_id, metadata from coptle.studio_editorial_audit($1::bigint)", [before],
+    );
+  }));
+  await expect(audit(author)).rejects.toMatchObject({ code: "42501" });
+  await expect(as("studio_server", () => db.query("select * from coptle.editorial_audit"))).rejects.toMatchObject({ code: "42501" });
+  const { rows } = await audit(publisher);
+  expect(rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({ action: "draft_created", actor_id: author }),
+    expect.objectContaining({ action: "review_recorded", actor_id: "00000000-0000-0000-0000-000000000003",
+      metadata: { stage: "theology", decision: "approved" } }),
+    expect.objectContaining({ action: "version_approved", actor_id: publisher }),
+    expect.objectContaining({ action: "puzzle_scheduled", actor_id: publisher }),
+    expect.objectContaining({ action: "version_withdrawn", actor_id: publisher }),
+    expect.objectContaining({ action: "drafts_imported", actor_id: author, metadata: { count: 1 } }),
+  ]));
+  expect(rows.filter((entry) => entry.action === "drafts_imported")).toHaveLength(1);
+  expect(rows.filter((entry) => entry.action === "draft_created")).toHaveLength(2);
+  expect((await audit(publisher, rows[0].id)).rows).toEqual(rows.slice(1));
 });

@@ -1,3 +1,4 @@
+import { EditorialAudit, type EditorialEvent } from "./editorial-audit";
 import { ContentReports, type ContentReport } from "./reports";
 import { BulkImport } from "./bulk-import";
 import { LaunchInventory, type InventoryRow } from "./launch-inventory";
@@ -110,13 +111,16 @@ function VersionCard({ version, permissions }: { version: Version; permissions: 
   </details>;
 }
 
-export default async function Studio({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status } = await searchParams;
+export default async function Studio({ searchParams }: { searchParams: Promise<{ status?: string; auditBefore?: string }> }) {
+  const { status, auditBefore } = await searchParams;
+  const before = typeof auditBefore === "string" && /^[1-9]\d{0,18}$/.test(auditBefore)
+    && BigInt(auditBefore) <= 9223372036854775807n ? auditBefore : null;
   const configured = studioConfigured();
   let available = configured;
   let permissions: string[] = [];
   let versions: Version[] = [];
   let reports: ContentReport[] = [];
+  let audit: EditorialEvent[] = [];
   let inventory: InventoryRow[] = [];
   let signedIn = false;
   if (available) {
@@ -124,10 +128,13 @@ export default async function Studio({ searchParams }: { searchParams: Promise<{
       const subject = await studioSubject((await cookies()).get(studioCookie)?.value);
       signedIn = Boolean(subject);
       if (subject) {
-        ({ permissions, versions, inventory, reports } = await withStudio(subject, async (sql) => {
+        ({ permissions, versions, inventory, reports, audit } = await withStudio(subject, async (sql) => {
           const [record] = await sql<{ permissions: string[] }[]>`select coptle.editorial_capabilities() as permissions`;
           return {
             permissions: record.permissions,
+            audit: record.permissions.includes("publish") ? await sql<EditorialEvent[]>`
+              select * from coptle.studio_editorial_audit(${before}::bigint)
+            ` : [],
             reports: record.permissions.includes("publish") ? await sql<ContentReport[]>`select * from coptle.studio_reports()` : [],
             inventory: record.permissions.length ? await sql<InventoryRow[]>`
               select i.game, i.difficulty, i.daily_ready, i.practice_ready, i.gaps,
@@ -164,6 +171,7 @@ export default async function Studio({ searchParams }: { searchParams: Promise<{
       {permissions.includes("draft") && <BulkImport />}
       {permissions.includes("publish") && <ContentReports reports={reports} />}
       <LaunchInventory rows={inventory} />
+      {permissions.includes("publish") && <EditorialAudit events={audit} before={before} />}
       <h2>Puzzle versions</h2>
       {versions.length ? versions.map((version) => <VersionCard key={version.version_id} version={version} permissions={permissions} />)
         : <p>No puzzle versions yet.</p>}

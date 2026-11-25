@@ -55,6 +55,8 @@ The Launch inventory dashboard shows each game and difficulty against the same r
 
 Staff with Draft permission can use **Import draft batch** in Content Studio. Paste a JSON array of up to 25 drafts and 200 KB, following the template on the page. Errors point to the affected rows and leave the whole batch unsaved. Repeating the same validated batch in the same order reuses its import receipt. Drafts enter the ordinary review workflow.
 
+The publisher-only **Editorial audit log** records drafts and revisions, reviews, approvals, scheduling changes, withdrawals, bulk imports, and report moderation. Entries are written in the same transaction as each change. The log starts when its migration is applied. Direct database maintenance without a verified staff identity is labeled as such. It excludes puzzle answers, report text, and private notes.
+
 ### SQL editorial workflow
 
 An administrator provisions individual database logins with membership in `coptle_editorial` and maps each login to the verified staff member’s Supabase user ID in `coptle.editorial_permissions`. Assign only the permissions that person performs. Use individual database credentials so every review is attributed to the connected person.

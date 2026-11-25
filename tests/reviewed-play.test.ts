@@ -8,7 +8,7 @@ const today = "(now() at time zone 'America/New_York')::date";
 
 async function migrate(db: PGlite) {
   await db.exec("create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);");
-  for (const migration of ["content_foundation", "editorial_workflow", "studio", "reviewed_play", "launch_inventory", "bulk_drafts", "content_reports"].entries()) {
+  for (const migration of ["content_foundation", "editorial_workflow", "studio", "reviewed_play", "launch_inventory", "bulk_drafts", "content_reports", "editorial_audit"].entries()) {
     const [index, name] = migration;
     await db.exec(contents(`../supabase/migrations/20261119000${index + 1}_${name}.sql`));
   }
@@ -80,7 +80,10 @@ test("reviewed content reports verify ownership, retain the exact version, and a
         await tx.query("select set_config('coptle.studio_subject', '00000000-0000-0000-0000-000000000001', true)");
         const report = (await tx.query<{ id: string }>("select id from coptle.studio_reports()")).rows[0];
         await tx.query("select coptle.studio_moderate_report($1, 'open', 'resolved', 'Synthetic resolution')", [report.id]);
-        expect((await tx.query("select status, history from coptle.studio_reports()")).rows).toMatchObject([
+        expect((await tx.query("select action, actor_id, metadata from coptle.studio_editorial_audit() limit 1")).rows).toMatchObject([
+        { action: "report_moderated", actor_id: "00000000-0000-0000-0000-000000000001", metadata: { report_id: report.id, status: "resolved" } },
+      ]);
+      expect((await tx.query("select status, history from coptle.studio_reports()")).rows).toMatchObject([
           { status: "resolved", history: [{ status: "resolved", note: "Synthetic resolution", moderator_id: "00000000-0000-0000-0000-000000000001" }] },
         ]);
       });
