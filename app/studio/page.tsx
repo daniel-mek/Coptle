@@ -16,7 +16,7 @@ type Version = {
   version_id: string; puzzle_id: string; game: string; difficulty: string; category: string;
   inventory: string; version: number; payload: Record<string, unknown>; citation: string;
   reviews: Record<string, { decision: string; reviewer_id: string; reviewed_at: string }>;
-  approved: boolean; withdrawn: boolean; scheduled: string | null;
+  generated: boolean; approved: boolean; withdrawn: boolean; scheduled: string | null;
 };
 
 const notices: Record<string, string> = {
@@ -71,6 +71,9 @@ function VersionCard({ version, permissions }: { version: Version; permissions: 
   const { version_id: id, payload, reviews } = version;
   const gameName = isGame(version.game) ? games[version.game].name : version.game;
   const approved = reviewStages.every((stage) => reviews[stage]?.decision === "approved");
+  const canQuickApprove = version.generated && !version.approved && !version.withdrawn
+    && !reviewStages.some((stage) => reviews[stage]?.decision === "rejected")
+    && ["publish", ...reviewStages].every((permission) => permissions.includes(permission));
   const stages = reviewStages.filter((stage) => permissions.includes(stage) && !reviews[stage]);
   const publish = permissions.includes("publish") && !version.withdrawn;
   return <details className="studio-card">
@@ -82,6 +85,11 @@ function VersionCard({ version, permissions }: { version: Version; permissions: 
     </div>)}</dl>
     <ul>{reviewStages.map((stage) => <li key={stage}>{stage}: {reviews[stage]?.decision ?? "Pending"}
       {reviews[stage] && <> · {reviews[stage].reviewer_id}</>}</li>)}</ul>
+    {canQuickApprove && <form className="studio-form" action={submitStudio}>
+      <input type="hidden" name="intent" value="approve-generated" /><input type="hidden" name="version" value={id} />
+      <label><input type="checkbox" name="confirmed" required /> I personally verified the source, theology, and gameplay for this version.</label>
+      <div><button className="button">{version.inventory === "daily" ? "Approve and schedule" : "Approve for practice"}</button></div>
+    </form>}
     {stages.length > 0 && !version.approved && !version.withdrawn && <form action={submitStudio} className="studio-form">
       <input type="hidden" name="intent" value="review" /><input type="hidden" name="version" value={id} />
       <div className="studio-fields">
@@ -142,8 +150,9 @@ export default async function Studio({ searchParams }: { searchParams: Promise<{
               from coptle.studio_launch_inventory() as i
             ` : [],
             versions: record.permissions.length ? await sql<Version[]>`
-              select v.*, s.puzzle_date::text as scheduled from coptle.editorial_versions() as v
+              select v.*, (g.version_id is not null) as generated, s.puzzle_date::text as scheduled from coptle.editorial_versions() as v
               left join coptle.studio_schedule() as s using (version_id)
+              left join coptle.studio_generated_versions() as g using (version_id)
             ` : [],
           };
         }));
@@ -152,6 +161,9 @@ export default async function Studio({ searchParams }: { searchParams: Promise<{
       available = false;
     }
   }
+  const queue = versions.filter((version) => version.generated && !version.approved && !version.withdrawn
+    && !Object.values(version.reviews).some((review) => review.decision === "rejected"));
+  const otherVersions = versions.filter((version) => !queue.includes(version));
   return <section className="play studio">
     <h1>Content Studio</h1>
     {typeof status === "string" && Object.hasOwn(notices, status) && <p role="status">{notices[status]}</p>}
@@ -167,14 +179,17 @@ export default async function Studio({ searchParams }: { searchParams: Promise<{
         </form>}
     </> : <>
       <form action={signOut}><button className="button">Sign out</button></form>
+      <h2>Generated drafts to review</h2>
+      {queue.length ? queue.map((version) => <VersionCard key={version.version_id} version={version} permissions={permissions} />)
+        : <p>No generated drafts are awaiting review.</p>}
       {permissions.includes("draft") && <details className="studio-card"><summary>New puzzle</summary><Draft /></details>}
       {permissions.includes("draft") && <BulkImport />}
       {permissions.includes("publish") && <ContentReports reports={reports} />}
       <LaunchInventory rows={inventory} />
       {permissions.includes("publish") && <EditorialAudit events={audit} before={before} />}
-      <h2>Puzzle versions</h2>
-      {versions.length ? versions.map((version) => <VersionCard key={version.version_id} version={version} permissions={permissions} />)
-        : <p>No puzzle versions yet.</p>}
+      <h2>Other puzzle versions</h2>
+      {otherVersions.length ? otherVersions.map((version) => <VersionCard key={version.version_id} version={version} permissions={permissions} />)
+        : <p>No other puzzle versions yet.</p>}
     </>}
   </section>;
 }

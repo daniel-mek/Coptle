@@ -66,6 +66,12 @@ An administrator provisions individual database logins with membership in `coptl
 - Publishers use `coptle.editorial_approve`, then `coptle.editorial_schedule` for daily content. Use `coptle.editorial_withdraw` to remove a version from available inventory.
 - Reviewed delivery uses the separately authorized runtime below. No development puzzle is seeded into editorial inventory.
 
+## Automatic puzzle drafts
+
+The configured Vercel cron calls `/api/cron/generate` daily at 11:00 UTC. Add a long random `CRON_SECRET`, a `COPTLE_GENERATOR_SUBJECT` UUID assigned only the Studio Draft capability, a supported Vercel AI Gateway model ID in `COPTLE_GENERATION_MODEL`, and a bounded, private text pack of reliable source excerpts and citations in `COPTLE_GENERATION_SOURCES`. Configure AI Gateway authorization for the deployment. Only give the model material you are allowed to send to the provider. The job validates the generated batch, skips duplicate answers within a game, and pauses when the review backlog is full. It records at most one batch per New York date.
+
+In **Content Studio → Generated drafts to review**, expand a draft and confirm that you personally checked its source, theology, and gameplay. **Approve and schedule** records all three missing reviews under your staff ID and selects the next available date for that game and difficulty. **Approve for practice** adds a practice draft to approved inventory. The person using this action needs the Source, Theology, Gameplay and Publish capabilities. Separate staff reviews remain available. The public launch inventory gate and reviewed-play configuration still apply.
+
 ## Learn library
 
 Guests can save explanations and source citations after completing a reviewed puzzle. The library is available through **Learn** in the menu and the puzzle result. Entries stay with the current guest cookie and expire with the guest session. Guests can remove entries, and withdrawn versions disappear from the library. Each library can hold up to 100 entries.

@@ -79,6 +79,10 @@ export function parseStudioAction(form: FormData) {
       || new Date(date).toISOString().slice(0, 10) !== date || date.startsWith("0000")) throw new StudioInputError("Enter a valid calendar date.");
     return { action, version, date } as const;
   }
+  if (action === "approve-generated") {
+    if (form.get("confirmed") !== "on") throw new StudioInputError("Confirm that you personally reviewed all three areas.");
+    return { action, version } as const;
+  }
   if (action === "approve") return { action, version } as const;
   if (action === "withdraw") return { action, version, note: field(form, "note", 1_000) } as const;
   throw new StudioInputError("Choose a valid action.");

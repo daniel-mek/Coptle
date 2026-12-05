@@ -13,6 +13,7 @@ async function migrate(db: PGlite) {
     await db.exec(contents(`../supabase/migrations/20261119000${index + 1}_${name}.sql`));
   }
   await db.exec(contents("../supabase/migrations/202612050009_saved_learning.sql"));
+  await db.exec(contents("../supabase/migrations/202612050010_generated_drafts.sql"));
 }
 beforeAll(() => migrate(db), 30_000);
 afterAll(async () => { await db.close(); });
@@ -122,5 +123,41 @@ test("learning library requires completion and ownership and hides withdrawn con
     await database.exec("reset role");
     await database.query("insert into coptle.withdrawn_versions(version_id, reason) values ($1, 'Test withdrawal')", [version.version_id]);
     expect((await list(owner)).rows).toEqual([]);
+  } finally { await database.close(); }
+}, 30_000);
+
+test("generator creates drafts only and one human action records reviews and schedules", async () => {
+  const database = new PGlite();
+  const generator = "00000000-0000-0000-0000-000000000001";
+  const reviewer = "00000000-0000-0000-0000-000000000002";
+  try {
+    await migrate(database);
+    await database.exec(`create role generated_test login in role coptle_studio;
+      insert into auth.users values ('${generator}'), ('${reviewer}');
+      insert into coptle.studio_permissions values ('${generator}', 'draft'), ('${reviewer}', 'publish'),
+        ('${reviewer}', 'source'), ('${reviewer}', 'theology'), ('${reviewer}', 'gameplay');
+      set session authorization generated_test;`);
+    const batch = [{ game: "word", difficulty: "beginner", inventory: "daily", category: "Synthetic", citation: "Test only",
+      payload: { answer: "stone", aliases: [], explanation: "Test only" } }];
+    const version = await database.transaction(async (tx) => {
+      await tx.query("select set_config('coptle.studio_subject', $1, true)", [generator]);
+      expect((await tx.query("select coptle.studio_store_generated($1::jsonb) as count", [JSON.stringify(batch)])).rows).toEqual([{ count: 1 }]);
+      expect((await tx.query("select coptle.studio_store_generated($1::jsonb) as count", [JSON.stringify(batch)])).rows).toEqual([{ count: 0 }]);
+      const { rows } = await tx.query<{ version_id: string; approved: boolean; reviews: object }>("select version_id, approved, reviews from coptle.editorial_versions()");
+      expect(rows).toMatchObject([{ approved: false, reviews: {} }]);
+      return rows[0].version_id;
+    });
+    await expect(database.transaction(async (tx) => {
+      await tx.query("select set_config('coptle.studio_subject', $1, true)", [generator]);
+      await tx.query("select coptle.studio_approve_generated($1::uuid)", [version]);
+    })).rejects.toMatchObject({ code: "42501" });
+    await database.transaction(async (tx) => {
+      await tx.query("select set_config('coptle.studio_subject', $1, true)", [reviewer]);
+      await tx.query("select coptle.studio_approve_generated($1::uuid)", [version]);
+      expect((await tx.query("select approved, reviews from coptle.editorial_versions()")).rows).toMatchObject([{
+        approved: true, reviews: { source: { reviewer_id: reviewer }, theology: { reviewer_id: reviewer }, gameplay: { reviewer_id: reviewer } },
+      }]);
+      expect((await tx.query("select version_id from coptle.studio_schedule()")).rows).toEqual([{ version_id: version }]);
+    });
   } finally { await database.close(); }
 }, 30_000);

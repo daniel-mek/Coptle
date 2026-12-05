@@ -67,6 +67,9 @@ export async function submitStudio(form: FormData) {
           case "review":
             await sql`select coptle.editorial_review(${input.version}::uuid, ${input.stage}, ${input.verdict})`;
             break;
+          case "approve-generated":
+            await sql`select coptle.studio_approve_generated(${input.version}::uuid)`;
+            break;
           case "approve":
             await sql`select coptle.editorial_approve(${input.version}::uuid)`;
             break;

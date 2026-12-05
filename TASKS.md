@@ -38,6 +38,11 @@ Status is based on repository code and local verification. Development content h
 | Accessibility and UX | Reviewed responsive layout, current keyboard controls, labels, and targeted axe results. Report feedback uses a screen-reader status, and report history wraps on narrow screens. Broader assistive technology testing and remaining specification navigation and personalization features are pending. |
 | Incomplete roadmap | Hosted verification and genuine human review remain prerequisites for launch. Expanded games, cross-device learning sync, a verified liturgical calendar, accounts, private communities, achievements, and multimedia capabilities remain subsequent milestones. |
 
+## Automated drafts
+
+- [x] Add a daily AI Gateway draft job and a human-attested single-action approval and scheduling flow.
+- [ ] Configure hosted generation credentials and source material and verify a real scheduled run.
+
 ## Release state
 
 Development guests use durable local SQLite storage or a dedicated, optional PostgreSQL store. Cookies and sessions expire after 30 days. Browser storage retains separate daily aggregate results for development and reviewed games. Legacy browser records remain in the development namespace. Existing fixtures remain separate from editorial puzzles. Reviewed play is off by default. Hosted verification and genuine human-approved inventory remain release requirements.
@@ -55,3 +60,4 @@ Development guests use durable local SQLite storage or a dedicated, optional Pos
 - Repository audit and reporting phase: lint, strict TypeScript, production build, 28 Vitest checks, nine gameplay browser scenarios, and dependency audit passed. Inspected the current home at 320 px and 1440 px. A separate Chromium walkthrough at 390 px and 1440 px used disposable PostgreSQL to verify reviewed statistics isolation, report submission, deduplication, moderation with internal notes, and targeted axe checks. Synthetic test records stayed in the disposable database.
 - Editorial audit phase: lint, strict TypeScript, production build, 29 Vitest checks, and nine gameplay browser scenarios passed. A separate Chromium check at 390 px used disposable PostgreSQL 17 and a test identity service to verify publisher-only access, staff attribution, bulk-import entries, and pagination.
 - Learn phase: lint, strict TypeScript, production build, 30 Vitest checks, and nine gameplay browser scenarios passed. A Chromium walkthrough at 390 px against disposable PostgreSQL verified saving after completion, persistence across reload, guest isolation, removal, and withdrawal. No real content was approved or published.
+- Automated draft phase: local checks verified draft-only generation storage, a separate reviewer identity, required source/theology/gameplay/publish capabilities, and transactional scheduling. Chromium verified the approval button and rejected unauthenticated or unconfigured cron requests. Live AI generation remains unverified without hosted setup.
