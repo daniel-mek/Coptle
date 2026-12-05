@@ -152,3 +152,25 @@ export async function submitReviewedReport(cookie: string | undefined, boardId: 
     return row.result;
   });
 }
+
+export type LearningEntry = {
+  version_id: string; game: Game; difficulty: Difficulty; answer: string; explanation: string; citation: string;
+};
+
+export async function listReviewedLearning(cookie?: string) {
+  if (!cookie || !uuidPattern.test(cookie)) return [];
+  return connection()<LearningEntry[]>`select * from coptle.play_list_learning(${hash(cookie)})`;
+}
+
+export async function updateReviewedLearning(cookie: string | undefined, action: "save" | "remove", id: string) {
+  if (!cookie || !uuidPattern.test(cookie)) return "unavailable";
+  return connection().begin(async (sql) => {
+    await sql`select set_config('statement_timeout', '5000', true)`;
+    if (action === "remove") {
+      await sql`select coptle.play_remove_learning(${hash(cookie)}, ${id}::uuid)`;
+      return "removed";
+    }
+    const [row] = await sql<{ result: string }[]>`select coptle.play_save_learning(${hash(cookie)}, ${id}::uuid) as result`;
+    return row.result;
+  });
+}

@@ -125,3 +125,7 @@ a.card:hover { outline: 2px solid var(--green); outline-offset: -2px; }
 .studio-import-template { max-width: 100%; overflow: auto; background: var(--panel); padding: .75rem; }
 
 .report-details { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.library-action { margin-block: .75rem; }
+.library-action .secondary { margin-left: 0; margin-right: .75rem; }
+.library-action p:empty { margin: 0; }

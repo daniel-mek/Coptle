@@ -17,6 +17,7 @@ export function Header() {
       <summary className="icon-button" aria-label="Menu"><AlignLeft aria-hidden="true" /></summary>
       <nav aria-label="More options">
         <Link onClick={() => { if (menu.current) menu.current.open = false; }} href="/?mode=practice">Practice</Link>
+        <Link onClick={() => { if (menu.current) menu.current.open = false; }} href="/learn">Learn</Link>
         <Link onClick={() => { if (menu.current) menu.current.open = false; }} href="/about">About Coptle</Link>
       </nav>
     </details>

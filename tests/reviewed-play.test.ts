@@ -12,6 +12,7 @@ async function migrate(db: PGlite) {
     const [index, name] = migration;
     await db.exec(contents(`../supabase/migrations/20261119000${index + 1}_${name}.sql`));
   }
+  await db.exec(contents("../supabase/migrations/202612050009_saved_learning.sql"));
 }
 beforeAll(() => migrate(db), 30_000);
 afterAll(async () => { await db.close(); });
@@ -89,4 +90,37 @@ test("reviewed content reports verify ownership, retain the exact version, and a
       });
     } finally { await db.exec("reset session authorization"); }
   } finally { await db.close(); }
+}, 30_000);
+
+test("learning library requires completion and ownership and hides withdrawn content", async () => {
+  const database = new PGlite();
+  const owner = "a".repeat(64);
+  const stranger = "b".repeat(64);
+  const board = "00000000-0000-0000-0000-000000000009";
+  try {
+    await migrate(database);
+    await database.exec(contents("./sql/reviewed-play-fixture.sql"));
+    await database.query("insert into coptle.play_guests(token_hash, expires_at) values ($1, now() + interval '1 day'), ($2, now() + interval '1 day')", [owner, stranger]);
+    const [version] = (await database.query<{ version_id: string }>(`insert into coptle.play_sessions(token_hash, game, difficulty, mode, slot, version_id, board)
+      select $1, game, difficulty, 'daily', puzzle_date::text, version_id, jsonb_build_object('id', $2::text, 'outcome', 'playing')
+      from coptle.daily_puzzles where puzzle_date = ${today} returning version_id`, [owner, board])).rows;
+    await database.exec("create role learn_test in role coptle_play; set role learn_test");
+    const save = (hash: string) => database.query("select coptle.play_save_learning($1, $2) as result", [hash, board]);
+    const list = (hash: string) => database.query("select answer from coptle.play_list_learning($1)", [hash]);
+    expect((await save(owner)).rows).toEqual([{ result: "unavailable" }]);
+    await database.query("update coptle.play_sessions set board = jsonb_set(board, '{outcome}', '\"won\"') where token_hash = $1", [owner]);
+    expect((await save(stranger)).rows).toEqual([{ result: "unavailable" }]);
+    expect((await save(owner)).rows).toEqual([{ result: "saved" }]);
+    expect((await save(owner)).rows).toEqual([{ result: "duplicate" }]);
+    await expect(database.query("select * from coptle.saved_learning")).rejects.toMatchObject({ code: "42501" });
+    expect((await list(stranger)).rows).toEqual([]);
+    await database.query("select coptle.play_remove_learning($1, $2)", [stranger, version.version_id]);
+    expect((await list(owner)).rows).toEqual([{ answer: "stone" }]);
+    await database.query("select coptle.play_remove_learning($1, $2)", [owner, version.version_id]);
+    expect((await list(owner)).rows).toEqual([]);
+    await save(owner);
+    await database.exec("reset role");
+    await database.query("insert into coptle.withdrawn_versions(version_id, reason) values ($1, 'Test withdrawal')", [version.version_id]);
+    expect((await list(owner)).rows).toEqual([]);
+  } finally { await database.close(); }
 }, 30_000);

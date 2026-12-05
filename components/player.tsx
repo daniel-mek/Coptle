@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ReportPuzzle } from "./report-puzzle";
+import { LearningButton } from "./learning-button";
 import { dailyResultKey } from "../lib/daily-stats";
 import { boardRevision, games, type Board, type Difficulty, type Game, type Mode, type PlayMutation } from "../lib/catalog";
 
@@ -173,6 +174,7 @@ export function Player({ game, level, mode, date, demo }: { game: Game; level: D
       <h2 ref={resultHeading} tabIndex={-1}>{board.outcome === "won" ? "Solved!" : board.forfeited ? "Answer revealed" : "Puzzle complete"}</h2>
       <p><strong>{board.answer}</strong></p><p>{board.explanation}</p><p className="reference">{board.reference}</p>
       <button className="button" onClick={() => void share(board)}>Copy result</button>
+      {!demo && <LearningButton key={board.id} id={board.id} action="save" />}
       {mode === "practice" && <button className="button secondary" disabled={busy} onClick={() => void mutate("restart")}>Play again</button>}
     </section>}
     {!demo && <ReportPuzzle key={board.id} boardId={board.id} />}

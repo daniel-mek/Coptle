@@ -66,6 +66,10 @@ An administrator provisions individual database logins with membership in `coptl
 - Publishers use `coptle.editorial_approve`, then `coptle.editorial_schedule` for daily content. Use `coptle.editorial_withdraw` to remove a version from available inventory.
 - Reviewed delivery uses the separately authorized runtime below. No development puzzle is seeded into editorial inventory.
 
+## Learn library
+
+Guests can save explanations and source citations after completing a reviewed puzzle. The library is available through **Learn** in the menu and the puzzle result. Entries stay with the current guest cookie and expire with the guest session. Guests can remove entries, and withdrawn versions disappear from the library. Each library can hold up to 100 entries.
+
 ## Reviewed play
 
 Apply the repository migrations to an isolated Supabase development project first. Provision a TLS PostgreSQL login that inherits only `coptle_play`. Keep its credentials server-side in `COPTLE_PLAY_DATABASE_URL`. This runtime can use delivery functions and manage guest sessions. It has no direct editorial table access. Configure the Studio with its own login and permissions.
